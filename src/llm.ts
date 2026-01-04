@@ -7,9 +7,10 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateObject, type LanguageModel } from "ai";
 import { z } from "zod";
-import type { Config, DiaryEntry } from "./types.js";
+import type { Config, DiaryEntry, LocalCli } from "./types.js";
 import { checkBudget, recordCost } from "./cost.js";
-import { truncateForContext, warn } from "./utils.js";
+import { truncateForContext, warn, log } from "./utils.js";
+import { runLocalCliWithFallback, getAvailableLocalClis } from "./llm-local.js";
 
 export interface LLMUsage {
   promptTokens: number;
@@ -128,6 +129,9 @@ export function getModel(config: { provider: string; model: string; apiKey?: str
 }
 
 export function isLLMAvailable(provider: LLMProvider): boolean {
+  if (provider === "local") {
+    return getAvailableLocalClis().length > 0;
+  }
   const envVar = ENV_VAR_MAP[provider];
   return !!process.env[envVar];
 }
@@ -425,8 +429,16 @@ export async function generateObjectSafe<T>(
   maxAttempts: number = 3,
   io: LLMIO = DEFAULT_LLM_IO
 ): Promise<T> {
-  // Only create real model when using real LLM (not mock LLMIO)
-  // Mock LLMIO ignores the model and just uses prompt content for detection
+  if (config.provider === "local" && io === DEFAULT_LLM_IO) {
+    log(`[LLM] Using local CLI provider (${config.localCli})`);
+    const result = await runLocalCliWithFallback(prompt, schema, {
+      preferredCli: config.localCli as LocalCli,
+      timeout: 300_000,
+    });
+    log(`[LLM] Local CLI completed in ${result.durationMs}ms using ${result.cli}`);
+    return result.object;
+  }
+
   let model: ReturnType<typeof getModel> | null = null;
   if (io === DEFAULT_LLM_IO) {
     const llmConfig: LLMConfig = {
@@ -545,6 +557,10 @@ export async function extractDiary<T>(
     content: truncatedContent
   });
 
+  if (config.provider === "local") {
+    return generateObjectSafe(schema, prompt, config, 3, io);
+  }
+
   return llmWithRetry(async () => {
     return generateObjectSafe(schema, prompt, config, 3, io);
   }, "extractDiary");
@@ -590,6 +606,10 @@ Key Learnings: ${diary.keyLearnings.join('\n- ')}
     cassHistory: safeCassHistory,
     iterationNote,
   });
+
+  if (config.provider === "local") {
+    return generateObjectSafe(schema, prompt, config, 3, io);
+  }
 
   return llmWithRetry(async () => {
     return generateObjectSafe(schema, prompt, config, 3, io);

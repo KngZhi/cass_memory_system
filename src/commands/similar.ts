@@ -67,7 +67,7 @@ export async function generateSimilarResults(
       throw new Error("--threshold must be between 0 and 1");
     }
   }
-  const threshold = providedThreshold ?? 0.7;
+  const threshold = providedThreshold ?? 0.01;
 
   if (threshold < 0 || threshold > 1) {
     throw new Error("--threshold must be between 0 and 1");

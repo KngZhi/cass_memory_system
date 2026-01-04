@@ -41,8 +41,11 @@ export type BulletState = z.infer<typeof BulletStateEnum>;
 export const BulletMaturityEnum = z.enum(["candidate", "established", "proven", "deprecated"]);
 export type BulletMaturity = z.infer<typeof BulletMaturityEnum>;
 
-export const LLMProviderEnum = z.enum(["openai", "anthropic", "google"]);
+export const LLMProviderEnum = z.enum(["openai", "anthropic", "google", "local"]);
 export type LLMProvider = z.infer<typeof LLMProviderEnum>;
+
+export const LocalCliEnum = z.enum(["claude", "gemini", "codex"]);
+export type LocalCli = z.infer<typeof LocalCliEnum>;
 
 // ============================================================================
 // FEEDBACK EVENT
@@ -369,6 +372,7 @@ export const ConfigSchema = z.object({
   }).optional(),
   provider: LLMProviderEnum.default("anthropic"),
   model: z.string().default("claude-sonnet-4-20250514"),
+  localCli: LocalCliEnum.default("claude"),
   cassPath: z.string().default("cass"),
   remoteCass: RemoteCassConfigSchema.default({}),
   playbookPath: z.string().default("~/.cass-memory/playbook.yaml"),

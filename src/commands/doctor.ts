@@ -2,6 +2,7 @@ import { loadConfig, DEFAULT_CONFIG } from "../config.js";
 import { cassAvailable, cassStats, cassSearch, safeCassSearch } from "../cass.js";
 import { error as logError, fileExists, resolveRepoDir, resolveGlobalDir, expandPath, getCliName, getVersion, checkAbort, isPermissionError, handlePermissionError, printJsonResult, reportError, atomicWrite } from "../utils.js";
 import { isLLMAvailable, getAvailableProviders, validateApiKey } from "../llm.js";
+import { getAvailableLocalClis, isLocalCliAvailable } from "../llm-local.js";
 import { SECRET_PATTERNS, compileExtraPatterns } from "../sanitize.js";
 import { loadPlaybook, savePlaybook, createEmptyPlaybook } from "../playbook.js";
 import { withLock } from "../lock.js";
@@ -286,6 +287,24 @@ async function computeDoctorChecks(
     status: cassOk ? "pass" : "fail",
     message: cassOk ? "cass CLI found" : "cass CLI not found",
     details: cassOk ? await cassStats(config.cassPath) : undefined,
+  });
+
+  // 1.5) Local CLI availability (for provider: "local")
+  const availableLocalClis = getAvailableLocalClis();
+  const localCliStatus = availableLocalClis.length > 0 ? "pass" : "warn";
+  checks.push({
+    category: "Local CLI (provider: local)",
+    item: "Local CLIs",
+    status: localCliStatus,
+    message: availableLocalClis.length > 0
+      ? `Available: ${availableLocalClis.join(", ")}`
+      : "No local CLIs found (claude, gemini, codex)",
+    details: {
+      claude: isLocalCliAvailable("claude"),
+      gemini: isLocalCliAvailable("gemini"),
+      codex: isLocalCliAvailable("codex"),
+      configured: config.localCli,
+    },
   });
 
   // 2) Global Storage

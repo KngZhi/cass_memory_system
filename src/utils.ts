@@ -1338,17 +1338,29 @@ export function contentHash(content: string): string {
 export function tokenize(text: string): string[] {
   if (!text) return [];
   
-  // Improved regex: Keeps technical terms like C++, node.js, user_id, C#, .NET
-  // Matches:
-  // - Words starting with alphanumeric
-  // - Can have internal separators (dot, underscore, hyphen, plus) followed by alphanumerics
-  // - Can end with pluses or hashes (C++, C#)
+  // CJK Unicode ranges for bigram extraction
+  const cjkPattern = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]+/gu;
+  // Latin/technical terms: C++, node.js, user_id, etc.
+  const latinPattern = /[a-z0-9]+(?:[._\-+]+[a-z0-9]+)*[+#]*/g;
   
-  const pattern = /[a-z0-9]+(?:[._\-+]+[a-z0-9]+)*[+#]*|[a-z0-9]+[+#]*/g;
-  const tokens = text.toLowerCase().match(pattern);
+  const result: string[] = [];
+  const lower = text.toLowerCase();
   
-  return (tokens || [])
-    .filter(t => t.length >= 2); // Min length 2
+  // Extract Latin tokens
+  const latinMatches = lower.match(latinPattern) || [];
+  result.push(...latinMatches.filter(t => t.length >= 2));
+  
+  // Extract CJK bigrams for better substring matching
+  const cjkMatches = lower.match(cjkPattern) || [];
+  for (const seq of cjkMatches) {
+    if (seq.length >= 2) {
+      for (let i = 0; i <= seq.length - 2; i++) {
+        result.push(seq.slice(i, i + 2));
+      }
+    }
+  }
+  
+  return [...new Set(result)];
 }
 
 export function jaccardSimilarity(a: string, b: string): number {
@@ -1778,19 +1790,24 @@ export function scoreBulletRelevance(
   // Tokenize once
   const contentTokens = new Set(tokenize(contentLower));
 
+  const hasCJK = (s: string) => /[\u4e00-\u9fff]/.test(s);
+  
   for (const k of normalizedKeywords) {
-    
-    // Exact match in token set (fast)
     if (contentTokens.has(k)) {
-        score += 3;
-    } 
-    // Partial string match (slower fallback for "auth" -> "authenticate")
-    else if (contentLower.includes(k)) {
-        score += 1;
+      score += 3;
+    } else if (contentLower.includes(k)) {
+      score += 1;
+    } else if (hasCJK(k)) {
+      for (const token of contentTokens) {
+        if (hasCJK(token) && (k.includes(token) || token.includes(k))) {
+          score += 0.5;
+          break;
+        }
+      }
     }
     
     if (tagsLower.includes(k)) {
-        score += 5; // Higher weight for explicit tags
+      score += 5;
     }
   }
   
